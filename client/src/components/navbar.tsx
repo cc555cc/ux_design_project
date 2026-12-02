@@ -117,10 +117,13 @@ function Navbar({currentSection}: {currentSection: Section}) {
 }
 
 function NavbarButton({ text, href, active, highlight, onDark }: NavbarButtonProps) {
+    // on dark backgrounds (the home page's ad scroller) the usual red looks dim, so use a brighter red there
     const color = highlight
-        ? "text-red-600 hover:text-red-500"
+        ? onDark
+            ? "text-red-400 hover:text-red-300"
+            : "text-red-600 hover:text-red-500"
         : onDark
-        ? "text-white hover:text-amber-300"
+        ? "text-white hover:text-red-400"
         : "text-gray-900 hover:text-red-600"
 
     return (

@@ -329,6 +329,31 @@ const voiceErrorFallback = "Voice input stopped unexpectedly. Please try again o
 /** remembers the "Voice replies" switch in this browser */
 const voiceRepliesStorageKey = "long-story-voice-replies"
 const speechOutputSupported = "speechSynthesis" in window
+
+/** browsers don't say which voices are male, so match the names of common male voices
+    (Chrome: "Google UK English Male"; Windows/Edge: David, Mark, Guy, Andrew…; macOS: Daniel, Alex, Fred…) */
+const maleVoiceNames = /\bmale\b|david|mark|guy|andrew|brian|christopher|eric|roger|ryan|steffan|thomas|william|daniel|alex\b|fred|aaron|arthur|rishi|oliver|george|james/i
+let cachedMaleVoice: SpeechSynthesisVoice | null | undefined
+
+function findMaleVoice(): SpeechSynthesisVoice | null {
+  const english = window.speechSynthesis.getVoices().filter((voice) => voice.lang.toLowerCase().startsWith("en"))
+  const males = english.filter((voice) => maleVoiceNames.test(voice.name))
+  // prefer US, then UK, then any other English male voice
+  return males.find((v) => v.lang === "en-US") ?? males.find((v) => v.lang === "en-GB") ?? males[0] ?? null
+}
+
+/** the male voice to read replies with, or null if this device has none (voices load late, so retry until found) */
+function pickMaleVoice(): SpeechSynthesisVoice | null {
+  if (!cachedMaleVoice) cachedMaleVoice = findMaleVoice()
+  return cachedMaleVoice
+}
+
+if (speechOutputSupported) {
+  // Chrome fills the voice list after page load; pick again once it arrives
+  window.speechSynthesis.addEventListener("voiceschanged", () => {
+    cachedMaleVoice = findMaleVoice()
+  })
+}
 /** listening ended with no words and no error: the browser has the feature but its speech service gave nothing back */
 const voiceNoResultMessage =
   "I didn't catch any words. Check that the right microphone is selected and not muted (the icon in the address bar), or try Chrome or Edge. You can also type your order."
@@ -1346,6 +1371,14 @@ function OrderSection() {
     window.speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.rate = 0.95
+    const maleVoice = pickMaleVoice()
+    if (maleVoice) {
+      utterance.voice = maleVoice
+      utterance.lang = maleVoice.lang
+    } else {
+      // no voice known to be male on this device: deepen the default one instead
+      utterance.pitch = 0.7
+    }
     utterance.onstart = () => setIsSpeaking(true)
     utterance.onend = () => setIsSpeaking(false)
     utterance.onerror = () => {

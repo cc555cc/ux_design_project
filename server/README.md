@@ -1,6 +1,8 @@
 # Server
 
-Rule-based ordering chatbot and a small JSON-lines order store. It uses Python's standard library HTTP server, and its only dependency is `nltk`. The chatbot was adapted from the `rule_based_chatbot` restaurant project; see `CHATBOT_CHANGES.md` for what changed and `API.md` for the endpoints.
+Ordering chatbot, a small JSON-lines order store, confirmation and password-reset emails. It uses Python's standard library HTTP server; its dependencies are `nltk` and `anthropic`. Chat messages are interpreted by Claude (`claude-haiku-5-5`) when `ANTHROPIC_API_KEY` is set; otherwise, or if the call fails, the keyword rules answer. The chatbot was adapted from the `rule_based_chatbot` restaurant project; see `CHATBOT_CHANGES.md` for what changed and `API.md` for the endpoints.
+
+Settings come from environment variables. Locally, `app.py` reads them from `server/.env` at startup (gitignored; variables already set, e.g. on Railway, win): `ANTHROPIC_API_KEY`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`. See the root README for a template.
 
 ## Run
 
@@ -31,16 +33,22 @@ NLTK_DATA=.venv/nltk_data .venv/bin/python src/app.py
 
 ```
 src/
-├── app.py                  HTTP server and route table
+├── app.py                  HTTP server, route table, loads server/.env
 ├── chatbot.py              intent detection and order conversation flow
+├── message_interpreter.py  asks Claude what a chat message means
+├── mailer.py               SMTP: order confirmation and reset-code emails
 ├── text_normalization.py   lemmatization (nltk WordNet)
-├── routes/                 chat, menu, orders endpoint handlers
+├── routes/                 chat, menu, orders, auth (password reset codes) handlers
 ├── models/order_session.py in-memory order state per chat session
 ├── db/order_store.py       saves confirmed orders to db/data/orders.jsonl
 └── learning_resource/
     ├── response_database.py          keywords, ingredient catalog, shop info
     ├── response_database_minimal.py  baseline copy used to undo learned keywords
-    └── model_learning.py             learns unknown words, guesses intents
+    ├── model_learning.py             learns unknown words, guesses intents
+    └── training_sentences.txt        generated order sentences for model_learning.py
+dev/
+├── generate_training_sentences.py   writes training_sentences.txt
+└── test_chat.html                   standalone page for trying the chat API
 ```
 
 Runtime files, not committed: `src/db/data/orders.jsonl`, `src/learning_resource/learned_interactions.jsonl`, `src/learning_resource/learning_log.txt`.

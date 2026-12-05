@@ -1,8 +1,18 @@
 # UX Design Project
 
-Interactive sandwich-ordering prototype with:
-- **Frontend**: React + TypeScript + Vite
-- **Backend**: Python API (keyword-rule chatbot, optionally assisted by Claude; order storage; confirmation and password-reset emails)
+Interactive sandwich-ordering prototype for "Long Story Sub":
+- **Frontend**: React + TypeScript + Vite + Tailwind
+- **Backend**: Python chatbot API. Claude (`claude-haiku-5-5`) interprets chat messages, with keyword rules as an automatic fallback when no API key is set or the call fails
+
+### Features
+
+- **Build Menu**: picture-card sub builder with a live sandwich preview, 6-inch/Footlong sizes, an 8-portion limit, Undo, suggested subs, and a bag for several subs
+- **Voice & Chat**: order by typing or speaking; replies can be read aloud
+- **Checkout**: pickup or delivery, time slots, and an order confirmation email (SMTP)
+- **Accounts**: sign up with username + email, log in with either, past orders, and "Forgot password?" with an emailed 6-digit code
+- **Saved progress**: the sub in progress, chat and bag survive a page refresh
+
+> Accounts are stored in the browser (`localStorage`), so an account exists only in the browser that created it.
 
 ---
 
@@ -31,8 +41,8 @@ python --version
 
 ```text
 ux_design_project/
-├── client/   # React frontend
-└── server/   # Python chatbot API
+├── client/   # React frontend (deployed on Vercel)
+└── server/   # Python chatbot API (deployed on Railway)
 ```
 
 ---
@@ -61,27 +71,6 @@ python3 -m venv .venv
 .venv/bin/python src/app.py
 ```
 
-### Environment variables (`server/.env`)
-
-`app.py` loads `server/.env` automatically on startup (the file is gitignored, never commit it). Create it with:
-
-```text
-# Order confirmation and password-reset emails
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=you@gmail.com
-SMTP_PASSWORD=your-16-char-app-password
-# MAIL_FROM=optional-sender@example.com   (defaults to SMTP_USER)
-
-# Optional: lets the chatbot use Claude to interpret messages
-# ANTHROPIC_API_KEY=sk-ant-...
-```
-
-- `SMTP_PASSWORD` for Gmail must be an **app password**: Google Account → Security → turn on 2-Step Verification → search "App passwords" → create one, paste the 16 characters without spaces. `SMTP_PORT` is `587` (STARTTLS, default) or `465` (SSL).
-- Without the SMTP settings the server still runs, but confirmation and password-reset emails are not sent.
-- Without `ANTHROPIC_API_KEY` the chatbot uses its keyword rules only.
-- Restart the server after editing `.env`.
-
 ### Optional: improve word matching (WordNet)
 
 Without this, the chatbot still works, but linguistic matching is less flexible.
@@ -103,7 +92,7 @@ NLTK_DATA=.venv/nltk_data .venv/bin/python src/app.py
 
 ### Optional: change backend port
 
-Default is `8010`. To override, set `SANDWICH_API_PORT` (a `PORT` variable, if set, takes priority, as on hosting platforms):
+Default is `8010`. To override:
 
 Windows (PowerShell):
 
@@ -118,23 +107,42 @@ macOS/Linux:
 SANDWICH_API_PORT=8000 .venv/bin/python src/app.py
 ```
 
+### Environment variables (`.env`)
+
+Keys are not committed (both `.env` files are gitignored), so create them on each new machine. Everything still runs without them, with the limits noted below.
+
+`server/.env` (read automatically when the server starts):
+
+```bash
+# Claude: smarter chat understanding (console.anthropic.com -> API Keys; starts with sk-ant-)
+# Empty -> the chatbot uses its keyword rules instead
+ANTHROPIC_API_KEY=
+
+# SMTP: order confirmation and password reset emails (Gmail example)
+# Empty -> emails fail with "Email is not set up on the server"
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=   # a Gmail App Password, not your normal password
+MAIL_FROM=       # optional, defaults to SMTP_USER
+```
+
+`client/.env`:
+
+```bash
+# Google Maps on the About page. Empty -> the map does not load
+VITE_GOOGLE_MAPS_KEY=
+```
+
+Restart the server or `npm run dev` after changing a `.env` file.
+
 ---
 
 ## 4) Frontend Setup (client)
 
-Open a second terminal.
+Open a second terminal:
 
-### Environment variables (`client/.env`)
-
-The store map needs a Google Maps API key. Create `client/.env` (gitignored):
-
-```text
-VITE_GOOGLE_MAPS_KEY=your-google-maps-key
-```
-
-Without it the rest of the site works, but the map will not load. Restart `npm run dev` after editing.
-
-### Install and run
+### Windows/macOS/Linux
 
 ```bash
 cd client
@@ -151,7 +159,7 @@ The Vite dev server prints a local URL (usually `http://localhost:5173`).
 1. Start backend (`server/src/app.py`) and keep it running.
 2. Start frontend (`npm run dev`) in a separate terminal.
 3. Open the frontend URL in your browser.
-4. Go to the order experience and test chat/voice flow.
+4. Go to **Order Now** to build a sub, or switch to **Voice & Chat**; use the account icon to sign up or log in.
 
 ---
 
@@ -215,25 +223,35 @@ Use your virtual environment’s Python executable (`.venv/.../python`) if neede
 - Change backend port with `SANDWICH_API_PORT`.
 - If you change backend port, also update proxy in [client/vite.config.ts](./client/vite.config.ts) or set it back to `8010`.
 
-### D) Confirmation / password-reset emails not arriving
-- Check `server/.env` has `SMTP_HOST`, `SMTP_USER` and `SMTP_PASSWORD` set, then restart the server.
-- For Gmail, `SMTP_PASSWORD` must be an app password, not your normal password.
-
-### E) Map not loading
-- Set `VITE_GOOGLE_MAPS_KEY` in `client/.env` and restart `npm run dev`.
-
-### F) Frontend build/dev errors after Node upgrade
+### D) Frontend build/dev errors after Node upgrade
 - Delete `client/node_modules` and reinstall:
   - `npm install`
 
-### G) Voice controls unavailable
+### E) Voice controls unavailable
 - Browser speech APIs are browser-dependent.
 - Test in latest Chrome/Edge first.
 - Ensure microphone permission is granted.
 
+### F) Emails fail ("could not be sent")
+- Check `SMTP_USER` and `SMTP_PASSWORD` in `server/.env` (Gmail needs an App Password).
+- Some networks (campus/work Wi-Fi, some ISPs, VPNs) and Railway's free/Hobby plans block outgoing SMTP ports, so sending times out. Try another network, such as a phone hotspot.
+
+### G) "No route for POST /api/..." after pulling new code
+- The backend loads its code once at startup. Stop it (Ctrl+C) and start it again.
+
+### H) Chat ignores Claude / `401 authentication_error`
+- `ANTHROPIC_API_KEY` must be the full key (`sk-ant-api03-...`, about 108 characters). The Console shows it only once, when created. If it's missing or invalid, the chatbot falls back to keyword rules.
+
 ---
 
-## 9) API and Server Docs
+## 9) Deployment
+
+- **Frontend** on Vercel: [client/vercel.json](./client/vercel.json) forwards `/api/*` to the Railway backend.
+- **Backend** on Railway: it listens on Railway's `PORT` (and `0.0.0.0`) automatically. Add the `server/.env` keys under Railway → Variables, and `VITE_GOOGLE_MAPS_KEY` under Vercel → Environment Variables.
+
+---
+
+## 10) API and Server Docs
 
 For endpoint contracts and server specifics:
 - [server/API.md](./server/API.md)
